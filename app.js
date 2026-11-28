@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-var KEY='morceaux.state.v1';
+var KEY='morceaux.state.v1', APP_VERSION='5';
 
 /* ---------- État local ---------- */
 // snap = dernière copie du Sheet (tableau brut de lignes), ops = modifications pas encore envoyées
@@ -210,6 +210,7 @@ function openCell(s,y,b){
 function closePanel(){
   panel.hidden=true; document.body.classList.remove('open'); hideForms();
   if(cur&&cur.btn)cur.btn.classList.remove('sel'); cur=null;
+  if(typeof reloadIfReady==='function')setTimeout(reloadIfReady,0);
 }
 function openHeaderMode(title){
   if(cur&&cur.btn)cur.btn.classList.remove('sel'); cur=null;
@@ -413,7 +414,7 @@ function addOp(op){
 
 /* ---------- Réglages : adresse du script et clé ---------- */
 $('reg').addEventListener('click',function(){
-  openHeaderMode('Réglages'); $('ru').value=st.url||''; $('rk').value=st.cle||''; setMsg($('rmsg'),''); rform.hidden=false;
+  openHeaderMode('Réglages'); $('ps').textContent='Version '+APP_VERSION; $('ru').value=st.url||''; $('rk').value=st.cle||''; setMsg($('rmsg'),''); rform.hidden=false;
 });
 rform.addEventListener('submit',function(e){
   e.preventDefault();
@@ -480,12 +481,14 @@ setInterval(function(){if(document.visibilityState==='visible'&&navigator.onLine
 setInterval(function(){if(lastErr&&st.ops.length)sync()},30*1000);
 
 /* ---------- Démarrage ---------- */
+// Nouvelle version de l'appli : on recharge dès que le volet est fermé
+var needReload=false, reloaded=false;
+function reloadIfReady(){if(needReload&&!reloaded&&panel.hidden){reloaded=true;location.reload()}}
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
-  var hadCtl=!!navigator.serviceWorker.controller, reloaded=false;
-  navigator.serviceWorker.addEventListener('controllerchange',function(){
-    if(!hadCtl||reloaded||!panel.hidden)return; reloaded=true; location.reload();
-  });
-  navigator.serviceWorker.register('sw.js').then(function(r){r.update()}).catch(function(){});
+  var hadCtl=!!navigator.serviceWorker.controller, swReg=null;
+  navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadCtl){needReload=true;reloadIfReady()}});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){swReg=r;r.update()}).catch(function(){});
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&swReg&&navigator.onLine)swReg.update().catch(function(){})});
 }
 render(); status(); sync();
 window.__app={state:function(){return st},sync:sync};
