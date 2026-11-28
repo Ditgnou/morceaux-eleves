@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1f3a63">
+<title>Morceaux élèves</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Morceaux élèves</h1>
+    <div class="sub" id="sub"></div>
+  </div>
+  <div class="hb">
+    <button id="addX" class="btn main hbtn" type="button">Ajouter une séance</button>
+    <button id="addS" class="btn hbtn" type="button">Ajouter un élève</button>
+    <button id="addY" class="btn hbtn" type="button">Ajouter une année</button>
+    <button id="sync" class="btn hbtn" type="button">Synchroniser</button>
+  </div>
+</header>
+
+<div class="grid-wrap" id="gw"><table id="t"><thead></thead><tbody></tbody></table></div>
+<p class="sub" id="live"></p>
+
+<aside id="panel" hidden aria-live="polite">
+  <div class="ph pad"><div><h2 id="pt"></h2><p id="ps"></p></div>
+    <div class="btns"><button id="add" class="btn main" type="button" hidden>Ajouter</button><button id="close" class="btn" type="button">Fermer</button></div></div>
+  <form id="form" class="frm pad" hidden>
+    <label for="fs">Élève<select id="fs"></select></label>
+    <label for="fd">Date<input id="fd" type="date" required></label>
+    <label for="ft">Morceau<input id="ft" type="text" autocomplete="off" enterkeyhint="done"></label>
+    <div class="row2"><button id="save" class="btn main" type="submit">Enregistrer</button><button id="cancel" class="btn" type="button">Annuler</button><span id="msg" class="msg"></span></div>
+  </form>
+  <form id="sform" class="frm pad" hidden>
+    <label for="sn">Nom de l’élève<input id="sn" type="text" autocomplete="off"></label>
+    <label for="sp">Position<select id="sp"></select></label>
+    <div class="row2"><button id="ssave" class="btn main" type="submit">Enregistrer</button><span id="smsg" class="msg"></span></div>
+    <p class="sub" style="margin:0">Ensuite, glissez la poignée ⋮⋮ d’un nom pour le déplacer.</p>
+  </form>
+  <form id="yform" class="frm pad" hidden>
+    <label for="yn">Nouvelle année scolaire<input id="yn" type="text" autocomplete="off" placeholder="27/28"></label>
+    <div class="row2"><button id="ysave" class="btn main" type="submit">Enregistrer</button><span id="ymsg" class="msg"></span></div>
+    <p class="sub" style="margin:0">La colonne est ajoutée à gauche.</p>
+  </form>
+  <ul id="list" class="pad"></ul>
+</aside>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
