@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-var KEY='morceaux.state.v1', APP_VERSION='5';
+var KEY='morceaux.state.v1', APP_VERSION='6';
 
 /* ---------- État local ---------- */
 // snap = dernière copie du Sheet (tableau brut de lignes), ops = modifications pas encore envoyées
@@ -101,12 +101,22 @@ function view(){
 
 /* ---------- Lecture des cellules ---------- */
 var RX=/^\s*(\d{1,2})\s*(?:\/{1,2}|:)\s*(\d{1,2})(?!\d)\s*([\s\S]*)$/;
+// Une séance : "jj/mm Morceau ⚠ Point d'attention ⚠ Autre point"
+function splitNotes(txt){
+  var p=String(txt).split(/\s*⚠\s*/);
+  return {t:p[0].trim(),notes:p.slice(1).map(T).filter(Boolean)};
+}
 function parseItem(line,y){
-  var m=RX.exec(line),sy=2000+parseInt(y.slice(0,2),10);
+  var m=RX.exec(line),sy=2000+parseInt(y.slice(0,2),10),it=null;
   if(m){var d=+m[1],mo=+m[2];
     if(d>=1&&d<=31&&mo>=1&&mo<=12){var yr=mo>=9?sy:sy+1;
-      return {d:yr+'-'+('0'+mo).slice(-2)+'-'+('0'+d).slice(-2),t:m[3].trim(),raw:T(line)}}}
-  return {d:null,t:line.trim(),raw:T(line)};
+      it=splitNotes(m[3]); it.d=yr+'-'+('0'+mo).slice(-2)+'-'+('0'+d).slice(-2)}}
+  if(!it){it=splitNotes(line);it.d=null}
+  it.raw=T(line); return it;
+}
+function clean(v){return String(v||'').replace(/⚠/g,' ').replace(/\s+/g,' ').trim()}
+function buildLine(dv,txt,notes){
+  return (dv?dv.slice(8,10)+'/'+dv.slice(5,7)+' ':'')+clean(txt)+notes.map(function(n){return ' ⚠ '+n}).join('');
 }
 function model(g){
   var hdr=(g[0]||[]).slice(1).map(T), years=[], cols=[], out=[];
@@ -190,9 +200,11 @@ function fillList(s,y){
   list.textContent='';
   items.forEach(function(it){
     var li=el('li',wait[T(it.raw)]?'wait':null), b=el('button','it'); b.type='button';
-    b.setAttribute('aria-label','Modifier la séance '+(it.d?fmt(it.d)+' ':'')+it.t);
+    b.setAttribute('aria-label','Modifier la séance '+(it.d?fmt(it.d)+' ':'')+it.t+(it.notes.length?', attention : '+it.notes.join(', '):''));
     b.appendChild(el('span','d'+(it.d?'':' nd'),it.d?fmt(it.d):'—'));
-    b.appendChild(el('span','t',it.t));
+    var tx=el('span','t',it.t);
+    if(it.notes.length)tx.appendChild(el('span','nt','⚠ '+it.notes.join(' · ')));
+    b.appendChild(tx);
     b.addEventListener('click',function(){openEdit(s.name,y,it)});
     li.appendChild(b); list.appendChild(li);
   });
@@ -226,6 +238,43 @@ document.addEventListener('click',function(e){
   closePanel();
 });
 
+/* ---------- Points d'attention ---------- */
+var DEFAULT_NOTES=['Son','Aigus','Graves','Justesse','Rythme','Respiration','Articulation','Staccato','Doigtés','Nuances','Posture','Anche'];
+function knownNotes(){
+  var seen={}, out=[];
+  function add(n){var k=n.toLowerCase();if(!seen[k]){seen[k]=1;out.push(n)}}
+  DEFAULT_NOTES.forEach(add);
+  var count={};
+  data.students.forEach(function(s){if(s.sep)return;Object.keys(s.years).forEach(function(y){s.years[y].forEach(function(it){it.notes.forEach(function(n){count[n]=(count[n]||0)+1})})})});
+  Object.keys(count).sort(function(a,b){return count[b]-count[a]}).forEach(add);
+  return out;
+}
+function setupNotes(p,selected){
+  var box=$(p+'chips'); box.textContent=''; $(p+'note').value='';
+  var sel={}; selected.forEach(function(n){sel[n.toLowerCase()]=1});
+  var all=knownNotes(); selected.forEach(function(n){if(all.map(function(x){return x.toLowerCase()}).indexOf(n.toLowerCase())<0)all.push(n)});
+  all.forEach(function(n){
+    var b=el('button','chip'+(sel[n.toLowerCase()]?' on':''),n); b.type='button';
+    b.setAttribute('aria-pressed',sel[n.toLowerCase()]?'true':'false');
+    b.addEventListener('click',function(){var on=b.classList.toggle('on');b.setAttribute('aria-pressed',on?'true':'false')});
+    box.appendChild(b);
+  });
+}
+function readNotes(p){
+  var out=[], seen={};
+  function add(n){n=clean(n);var k=n.toLowerCase();if(n&&!seen[k]){seen[k]=1;out.push(n)}}
+  Array.prototype.forEach.call($(p+'chips').querySelectorAll('.chip.on'),function(b){add(b.textContent)});
+  add($(p+'note').value);
+  return out;
+}
+['f','x'].forEach(function(p){
+  $(p+'note').addEventListener('keydown',function(e){
+    if(e.key!=='Enter')return; e.preventDefault();
+    var n=clean(this.value); if(!n)return;
+    var cur=readNotes(p); this.value=''; setupNotes(p,cur);
+  });
+});
+
 /* ---------- Ajouter une séance ---------- */
 function todayIso(){var t=new Date();return t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2)}
 function schoolYear(iso){var y=+iso.slice(0,4),m=+iso.slice(5,7),a=m>=9?y:y-1;return ('0'+a%100).slice(-2)+'/'+('0'+(a+1)%100).slice(-2)}
@@ -234,7 +283,7 @@ function openSeance(name,inPanel){
   students().forEach(function(s){var o=el('option',null,s.name);o.value=s.name;fs.appendChild(o)});
   if(!fs.options.length){if(!inPanel)openHeaderMode('Ajouter une séance');list.hidden=true;$('add').hidden=true;$('ps').textContent='Aucun élève pour le moment.';return}
   if(name)fs.value=name;
-  $('fd').value=todayIso(); $('ft').value=''; setMsg($('msg'),'');
+  $('fd').value=todayIso(); $('ft').value=''; setMsg($('msg'),''); setupNotes('f',[]);
   form.hidden=false; list.hidden=true; $('add').hidden=true;
   $('ft').focus();
 }
@@ -245,12 +294,12 @@ $('cancel').addEventListener('click',function(){
 });
 form.addEventListener('submit',function(e){
   e.preventDefault();
-  var txt=$('ft').value.replace(/\s*\n\s*/g,' ').trim(), dv=$('fd').value, name=$('fs').value;
+  var txt=clean($('ft').value), dv=$('fd').value, name=$('fs').value;
   if(!dv){setMsg($('msg'),'Choisissez la date.',true);return}
   if(!txt){setMsg($('msg'),'Écrivez le morceau.',true);return}
   var y=schoolYear(dv);
   if(data.years.indexOf(y)<0){setMsg($('msg'),'Ajoutez d’abord l’année '+y+'.',true);return}
-  addOp({type:'session',name:name,y:y,line:dv.slice(8,10)+'/'+dv.slice(5,7)+' '+txt});
+  addOp({type:'session',name:name,y:y,line:buildLine(dv,txt,readNotes('f'))});
   var s=students().filter(function(x){return x.name===name})[0];
   cur={name:name,y:y,btn:null}; form.hidden=true; list.hidden=false; $('add').hidden=false;
   render(); if(s){var nb=null;Array.prototype.forEach.call(tbody.querySelectorAll('.c'),function(b){if(b._s.name===name&&b._y===y)nb=b});if(nb)openCell(nb._s,y,nb)}
@@ -350,14 +399,14 @@ function openEdit(name,y,it){
   var xs=$('xs'); xs.textContent='';
   students().forEach(function(s){var o=el('option',null,s.name);o.value=s.name;xs.appendChild(o)});
   xs.value=name;
-  $('xd').value=it.d||''; $('xt').value=it.t; setMsg($('xmsg'),''); xform.hidden=false;
+  $('xd').value=it.d||''; $('xt').value=it.t; setupNotes('x',it.notes); setMsg($('xmsg'),''); xform.hidden=false;
 }
 $('xcancel').addEventListener('click',backToList);
 xform.addEventListener('submit',function(e){
   e.preventDefault(); if(!editing)return;
-  var txt=$('xt').value.replace(/\s*\n\s*/g,' ').trim(), dv=$('xd').value;
+  var txt=clean($('xt').value), dv=$('xd').value;
   if(!txt){setMsg($('xmsg'),'Écrivez le morceau.',true);return}
-  var line=(dv?dv.slice(8,10)+'/'+dv.slice(5,7)+' ':'')+txt, y=dv?schoolYear(dv):editing.y, to=$('xs').value||editing.name;
+  var line=buildLine(dv,txt,readNotes('x')), y=dv?schoolYear(dv):editing.y, to=$('xs').value||editing.name;
   if(T(line)===T(editing.old)&&to===editing.name){backToList();return}
   if(y!==editing.y||to!==editing.name){
     // autre année ou autre élève : la séance change de case
@@ -424,7 +473,7 @@ rform.addEventListener('submit',function(e){
   st.url=u; st.cle=k; save(); setMsg($('rmsg'),'Test en cours…');
   sync().then(function(){
     if(lastErr)setMsg($('rmsg'),$('live').textContent,true);
-    else{setMsg($('rmsg'),'C’est relié.');setTimeout(closePanel,900)}
+    else{setMsg($('rmsg'),'C’est relié.');setTimeout(function(){if(!rform.hidden)closePanel()},900)}
   });
 });
 

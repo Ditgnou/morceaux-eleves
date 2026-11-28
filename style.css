@@ -1,15 +1,15 @@
 :root{
   --bg:#f6f7f9; --surface:#ffffff; --zebra:#e8f3e5; --fg:#1b2430; --muted:#6a7584; --line:#d5dbe5; --band:#cfd8e6;
-  --accent:#1f3a63; --accent-fg:#ffffff; --dot:#3a6ab0; --ring:#c3d5f0; --danger:#b3261e; --warn:#8a5a00;
+  --accent:#1f3a63; --accent-fg:#ffffff; --dot:#3a6ab0; --ring:#c3d5f0; --danger:#b3261e; --warn:#8a5a00; --warn-bg:#fbf0d9;
   --font-body:'Inter',system-ui,sans-serif; --font-head:'Space Grotesk','Inter',system-ui,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#12171f; --surface:#1a212c; --zebra:#1f2c24; --fg:#e8ecf2; --muted:#93a0b2; --line:#364154; --band:#0d1218;
-  --accent:#8fb0e6; --accent-fg:#12171f; --dot:#8fb0e6; --ring:#2c4163; --danger:#f2b8b5; --warn:#f0c674; color-scheme:dark}}
+  --accent:#8fb0e6; --accent-fg:#12171f; --dot:#8fb0e6; --ring:#2c4163; --danger:#f2b8b5; --warn:#f0c674; --warn-bg:#3a3020; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#12171f; --surface:#1a212c; --zebra:#1f2c24; --fg:#e8ecf2; --muted:#93a0b2; --line:#364154; --band:#0d1218;
-  --accent:#8fb0e6; --accent-fg:#12171f; --dot:#8fb0e6; --ring:#2c4163; --danger:#f2b8b5; --warn:#f0c674; color-scheme:dark}
+  --accent:#8fb0e6; --accent-fg:#12171f; --dot:#8fb0e6; --ring:#2c4163; --danger:#f2b8b5; --warn:#f0c674; --warn-bg:#3a3020; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;
@@ -80,3 +80,12 @@ body.open .grid-wrap{max-height:calc(50dvh - 170px);min-height:180px}
 #list .t{min-width:0;overflow-wrap:anywhere}
 #list li.wait .t::after{content:" · en attente";color:var(--muted);font-size:.8rem}
 [hidden]{display:none!important}
+
+.att{display:grid;gap:6px}
+.attl{color:var(--muted);font-size:.8rem}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:999px;padding:6px 12px;font-size:.85rem;cursor:pointer;min-height:34px}
+.chip.on{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);font-weight:600}
+.chip.on::before{content:"⚠ "}
+#list .nt{display:block;margin-top:3px;color:var(--warn);font-size:.83rem}
+#panel .frm{overflow:auto;min-height:0}
