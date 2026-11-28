@@ -1,8 +1,8 @@
 // Change VERSION à chaque mise à jour de l'appli
-var VERSION='v2';
+var VERSION='v3';
 var SHELL='shell-'+VERSION, FONTS='fonts';
 var FILES=['./','index.html','style.css','app.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-512.png'];
-self.addEventListener('install',function(e){e.waitUntil(caches.open(SHELL).then(function(c){return c.addAll(FILES)}).then(function(){return self.skipWaiting()}))});
+self.addEventListener('install',function(e){e.waitUntil(caches.open(SHELL).then(function(c){return c.addAll(FILES.map(function(f){return new Request(f,{cache:'reload'})}))}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n!==SHELL&&n!==FONTS}).map(function(n){return caches.delete(n)}))}).then(function(){return self.clients.claim()}))});
 function swr(cacheName,req,key){
   return caches.open(cacheName).then(function(c){

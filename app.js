@@ -57,6 +57,40 @@ function applyOp(g,op){
     g2.splice(d,0,row); g.length=0; Array.prototype.push.apply(g,g2);
     return 'applied';
   }
+  if(op.type==='edit'||op.type==='del'){
+    var r3=findStudent(g,op.name), c3=yearCol(g,op.y);
+    if(r3<0||c3<0)return 'done';
+    var lines=(g[r3][c3]==null?'':String(g[r3][c3])).split('\n'), k=-1;
+    for(var i=0;i<lines.length;i++)if(T(lines[i])===T(op.old)){k=i;break}
+    if(op.type==='del'){if(k<0)return 'done';lines.splice(k,1)}
+    else if(k>=0)lines[k]=op.line;
+    else if(lines.map(T).indexOf(T(op.line))<0)lines.push(op.line); // la séance a changé ailleurs : on garde les deux
+    else return 'done';
+    while(g[r3].length<=c3)g[r3].push('');
+    g[r3][c3]=lines.filter(function(l){return T(l)}).join('\n');
+    return 'applied';
+  }
+  if(op.type==='rename'){
+    var r4=findStudent(g,op.name);
+    if(r4<0||findStudent(g,op.to)>=0)return 'done';
+    g[r4][0]=op.to; return 'applied';
+  }
+  if(op.type==='delStudent'){
+    var r5=findStudent(g,op.name); if(r5<0)return 'done';
+    g.splice(r5,1); return 'applied';
+  }
+  if(op.type==='addSep'){
+    var r6=findStudent(g,op.after);
+    if(r6<0||r6+1>=g.length||blank(g[r6+1]))return 'done';
+    g.splice(r6+1,0,[]); return 'applied';
+  }
+  if(op.type==='delSep'){
+    var r7=findStudent(g,op.after), n7=0;
+    if(r7<0)return 'done';
+    while(r7+1+n7<g.length&&blank(g[r7+1+n7]))n7++;
+    if(!n7)return 'done';
+    g.splice(r7+1,n7); return 'applied';
+  }
   return 'done';
 }
 function view(){
@@ -71,8 +105,8 @@ function parseItem(line,y){
   var m=RX.exec(line),sy=2000+parseInt(y.slice(0,2),10);
   if(m){var d=+m[1],mo=+m[2];
     if(d>=1&&d<=31&&mo>=1&&mo<=12){var yr=mo>=9?sy:sy+1;
-      return {d:yr+'-'+('0'+mo).slice(-2)+'-'+('0'+d).slice(-2),t:m[3].trim(),raw:line}}}
-  return {d:null,t:line.trim(),raw:line};
+      return {d:yr+'-'+('0'+mo).slice(-2)+'-'+('0'+d).slice(-2),t:m[3].trim(),raw:T(line)}}}
+  return {d:null,t:line.trim(),raw:T(line)};
 }
 function model(g){
   var hdr=(g[0]||[]).slice(1).map(T), years=[], cols=[], out=[];
@@ -100,7 +134,7 @@ function model(g){
 /* ---------- Affichage ---------- */
 var $=function(id){return document.getElementById(id)};
 var thead=document.querySelector('#t thead'), tbody=document.querySelector('#t tbody');
-var panel=$('panel'), list=$('list'), form=$('form'), sform=$('sform'), yform=$('yform'), rform=$('rform');
+var panel=$('panel'), list=$('list'), form=$('form'), sform=$('sform'), yform=$('yform'), rform=$('rform'), xform=$('xform'), eform=$('eform');
 var data=null, cur=null;
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 function fmt(iso){var p=iso.split('-');return p[2]+'/'+p[1]}
@@ -108,7 +142,7 @@ function setMsg(e,t,err){e.textContent=t||'';e.className='msg'+(err?' err':'')}
 function students(){return data.students.filter(function(s){return !s.sep})}
 function pendingLines(name,y){
   var out={};
-  st.ops.forEach(function(o){if(o.type==='session'&&o.y===y&&T(o.name).toLowerCase()===T(name).toLowerCase())out[T(o.line)]=1});
+  st.ops.forEach(function(o){if((o.type==='session'||o.type==='edit')&&o.y===y&&T(o.name).toLowerCase()===T(name).toLowerCase())out[T(o.line)]=1});
   return out;
 }
 
@@ -127,7 +161,8 @@ function render(){
     var nm=el('div','nm'), g=el('span','grip','⋮⋮');
     g.setAttribute('aria-label','Déplacer '+s.name);
     g.addEventListener('pointerdown',function(e){startDrag(e,s,r)});
-    nm.appendChild(g); nm.appendChild(el('span',null,s.name)); th.appendChild(nm); r.appendChild(th);
+    var nb=el('button','nmb',s.name); nb.type='button'; nb.addEventListener('click',function(){openStudent(s.name)});
+    nm.appendChild(g); nm.appendChild(nb); th.appendChild(nm); r.appendChild(th);
     data.years.forEach(function(y){
       var td=el('td');
       if((s.years[y]||[]).length){
@@ -145,8 +180,8 @@ function render(){
   if(cur&&cur.y){
     var found=null;
     Array.prototype.forEach.call(tbody.querySelectorAll('.c'),function(b){if(b._s.name===cur.name&&b._y===cur.y)found=b});
-    if(found){found.classList.add('sel');cur.btn=found;if(form.hidden)fillList(found._s,cur.y)}
-    else if(form.hidden)closePanel();
+    if(found){found.classList.add('sel');cur.btn=found;if(form.hidden&&xform.hidden)fillList(found._s,cur.y)}
+    else if(form.hidden&&xform.hidden)closePanel();
   }
 }
 function fillList(s,y){
@@ -154,14 +189,17 @@ function fillList(s,y){
   $('pt').textContent=s.name; $('ps').textContent='Année '+y;
   list.textContent='';
   items.forEach(function(it){
-    var li=el('li',wait[T(it.raw)]?'wait':null);
-    li.appendChild(el('span','d'+(it.d?'':' nd'),it.d?fmt(it.d):'—'));
-    li.appendChild(el('span','t',it.t)); list.appendChild(li);
+    var li=el('li',wait[T(it.raw)]?'wait':null), b=el('button','it'); b.type='button';
+    b.setAttribute('aria-label','Modifier la séance '+(it.d?fmt(it.d)+' ':'')+it.t);
+    b.appendChild(el('span','d'+(it.d?'':' nd'),it.d?fmt(it.d):'—'));
+    b.appendChild(el('span','t',it.t));
+    b.addEventListener('click',function(){openEdit(s.name,y,it)});
+    li.appendChild(b); list.appendChild(li);
   });
   list.scrollTop=list.scrollHeight;
 }
 function showPanel(){panel.hidden=false;document.body.classList.add('open')}
-function hideForms(){form.hidden=true;sform.hidden=true;yform.hidden=true;rform.hidden=true}
+function hideForms(){form.hidden=true;sform.hidden=true;yform.hidden=true;rform.hidden=true;xform.hidden=true;eform.hidden=true}
 function openCell(s,y,b){
   if(cur&&cur.btn)cur.btn.classList.remove('sel');
   cur={name:s.name,y:y,btn:b}; b.classList.add('sel');
@@ -183,7 +221,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closePanel()
 document.addEventListener('click',function(e){
   if(panel.hidden)return;
   var t=e.target; if(!t||!t.closest)return;
-  if(t.closest('#panel')||t.closest('.c')||t.closest('.hbtn'))return;
+  if(t.closest('#panel')||t.closest('.c')||t.closest('.hbtn')||t.closest('.nmb'))return;
   closePanel();
 });
 
@@ -294,6 +332,69 @@ function onUp(){
   addOp(op);
 }
 
+/* ---------- Corriger ou effacer une séance ---------- */
+var editing=null;
+function backToList(){
+  if(cur&&cur.btn){hideForms();list.hidden=false;$('add').hidden=false;$('ps').textContent='Année '+cur.y;fillList(cur.btn._s,cur.y)}else closePanel();
+}
+function openEdit(name,y,it){
+  editing={name:name,y:y,old:it.raw,d:it.d};
+  hideForms(); list.hidden=true; $('add').hidden=true;
+  $('ps').textContent='Modifier la séance';
+  $('xd').value=it.d||''; $('xt').value=it.t; setMsg($('xmsg'),''); xform.hidden=false;
+}
+$('xcancel').addEventListener('click',backToList);
+xform.addEventListener('submit',function(e){
+  e.preventDefault(); if(!editing)return;
+  var txt=$('xt').value.replace(/\s*\n\s*/g,' ').trim(), dv=$('xd').value;
+  if(!txt){setMsg($('xmsg'),'Écrivez le morceau.',true);return}
+  var line=(dv?dv.slice(8,10)+'/'+dv.slice(5,7)+' ':'')+txt, y=dv?schoolYear(dv):editing.y;
+  if(T(line)===T(editing.old)){backToList();return}
+  if(y!==editing.y){
+    if(data.years.indexOf(y)<0){setMsg($('xmsg'),'Ajoutez d’abord l’année '+y+'.',true);return}
+    addOp({type:'del',name:editing.name,y:editing.y,old:editing.old});
+    addOp({type:'session',name:editing.name,y:y,line:line});
+  }else addOp({type:'edit',name:editing.name,y:y,old:editing.old,line:line});
+  editing=null; backToList();
+});
+$('xdel').addEventListener('click',function(){
+  if(!editing||!confirm('Effacer cette séance ?'))return;
+  addOp({type:'del',name:editing.name,y:editing.y,old:editing.old});
+  editing=null; backToList();
+});
+
+/* ---------- Renommer, supprimer un élève, séparations ---------- */
+var estu=null;
+function sepAfter(name){
+  var ss=data.students;
+  for(var i=0;i<ss.length;i++)if(!ss[i].sep&&ss[i].name===name)return {has:!!(ss[i+1]&&ss[i+1].sep),last:i===ss.length-1};
+  return {has:false,last:true};
+}
+function openStudent(name){
+  openHeaderMode(name); estu=name;
+  $('en').value=name; setMsg($('emsg'),'');
+  var sp=sepAfter(name);
+  $('esep').textContent=sp.has?'Retirer la séparation dessous':'Ajouter une séparation dessous';
+  $('esep').hidden=!sp.has&&sp.last;
+  eform.hidden=false;
+}
+eform.addEventListener('submit',function(e){
+  e.preventDefault(); if(!estu)return;
+  var to=$('en').value.replace(/\s+/g,' ').trim();
+  if(!to){setMsg($('emsg'),'Écrivez le nom.',true);return}
+  if(to===estu){closePanel();return}
+  if(to.toLowerCase()!==estu.toLowerCase()&&students().some(function(s){return s.name.toLowerCase()===to.toLowerCase()})){setMsg($('emsg'),'Cet élève existe déjà.',true);return}
+  addOp({type:'rename',name:estu,to:to}); closePanel();
+});
+$('esep').addEventListener('click',function(){
+  if(!estu)return;
+  addOp({type:sepAfter(estu).has?'delSep':'addSep',after:estu}); closePanel();
+});
+$('edel').addEventListener('click',function(){
+  if(!estu||!confirm('Supprimer '+estu+' et toutes ses séances ?'))return;
+  addOp({type:'delStudent',name:estu}); closePanel();
+});
+
 /* ---------- File d'attente ---------- */
 function addOp(op){
   op.id=uid(); st.ops.push(op); save(); render(); status(); sync();
@@ -317,6 +418,7 @@ rform.addEventListener('submit',function(e){
 
 /* ---------- Synchronisation avec le script du Sheet ---------- */
 var syncing=false, again=false, lastErr=null;
+var NEW_TYPES=['edit','del','rename','delStudent','addSep','delSep'];
 function call(body){
   return fetch(st.url,{method:'POST',body:JSON.stringify(body),redirect:'follow'})
     .then(function(r){if(!r.ok)throw {code:'http'};return r.json()},function(){throw {code:'net'}});
@@ -326,11 +428,17 @@ function sync(){
   if(!st.url||!st.cle){lastErr='noconf';status();return Promise.resolve()}
   if(!navigator.onLine){status();return Promise.resolve()}
   syncing=true; again=false; status();
-  var sent=st.ops.map(function(o){return Object.assign({},o)});
+  var sent=[];
+  for(var i=0;i<st.ops.length;i++){
+    if((st.srvVer||1)<2&&NEW_TYPES.indexOf(st.ops[i].type)>=0)break; // l'ordre doit être respecté
+    sent.push(Object.assign({},st.ops[i]));
+  }
   return call({cle:st.cle,ops:sent}).then(function(res){
     if(!res||!res.ok)throw {code:res&&res.error==='cle'?'cle':'http'};
     var done=res.done||[], missing=res.missing||[];
+    var before=st.srvVer||1; st.srvVer=res.version||1;
     st.ops=st.ops.filter(function(o){return done.indexOf(o.id)<0});
+    if(st.srvVer>=2&&before<2&&st.ops.length)again=true;
     st.snap={rows:res.rows||[]}; st.lastSync=Date.now(); save();
     lastErr=missing.length?'missing':null;
   }).catch(function(e){
@@ -349,6 +457,7 @@ function status(){
   else if(lastErr==='cle'){t='Clé refusée par le script du Sheet. Vérifiez les réglages.';cls='err'}
   else if(lastErr==='net'||lastErr==='http'){t='Le Sheet ne répond pas. Nouvel essai automatique.'+(wait?' Modifications en attente.':'');cls='warn'}
   else if(lastErr==='missing'){t='Une séance n’a pas pu être envoyée : élève ou année absent du Sheet.';cls='err'}
+  else if(wait&&(st.srvVer||1)<2&&st.ops.some(function(o){return NEW_TYPES.indexOf(o.type)>=0})){t='Modifications en attente : le script du Sheet doit être mis à jour.';cls='err'}
   else if(wait)t='Modifications en attente d’envoi.';
   else if(st.lastSync)t='À jour avec le Sheet à '+hm(st.lastSync)+'.';
   e.textContent=t; e.className='sub'+(cls?' '+cls:'');
@@ -360,7 +469,13 @@ setInterval(function(){if(document.visibilityState==='visible'&&navigator.onLine
 setInterval(function(){if(lastErr&&st.ops.length)sync()},30*1000);
 
 /* ---------- Démarrage ---------- */
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(function(){});
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  var hadCtl=!!navigator.serviceWorker.controller, reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',function(){
+    if(!hadCtl||reloaded||!panel.hidden)return; reloaded=true; location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').then(function(r){r.update()}).catch(function(){});
+}
 render(); status(); sync();
 window.__app={state:function(){return st},sync:sync};
 })();

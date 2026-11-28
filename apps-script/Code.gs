@@ -3,6 +3,7 @@
 // 2. Déployer en application Web : exécuter en tant que Moi, accès Tout le monde.
 
 var ONGLET_ID = 79263963;
+var VERSION = 2;
 
 function creerCle() {
   var cle = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
@@ -30,14 +31,14 @@ function doPost(e) {
     });
     props.setProperty('FAITS', JSON.stringify(faits.slice(-400)));
     SpreadsheetApp.flush();
-    return reponse({ ok: true, rows: f.getDataRange().getDisplayValues(), done: done, missing: missing });
+    return reponse({ ok: true, version: VERSION, rows: f.getDataRange().getDisplayValues(), done: done, missing: missing });
   } finally {
     verrou.releaseLock();
   }
 }
 
 function doGet() {
-  return reponse({ ok: true, info: 'Script Morceaux élèves en service.' });
+  return reponse({ ok: true, version: VERSION, info: 'Script Morceaux élèves en service.' });
 }
 
 function reponse(o) {
@@ -113,6 +114,51 @@ function appliquer(f, op) {
     if (dest === s || dest === s + 1) return 'done';
     if (dest + 1 > f.getMaxRows()) f.insertRowsAfter(f.getMaxRows(), 1);
     f.moveRows(f.getRange((s + 1) + ':' + (s + 1)), dest + 1);
+    return 'applied';
+  }
+
+  if (op.type === 'edit' || op.type === 'del') {
+    var r3 = chercheEleve(g, op.name), c3 = chercheAnnee(g, op.y);
+    if (r3 < 0 || c3 < 0) return 'done';
+    var cel3 = f.getRange(r3 + 1, c3 + 1);
+    var lignes = cel3.getDisplayValue().split('\n'), k = -1;
+    for (var i = 0; i < lignes.length; i++) if (T(lignes[i]) === T(op.old)) { k = i; break; }
+    if (op.type === 'del') { if (k < 0) return 'done'; lignes.splice(k, 1); }
+    else if (k >= 0) lignes[k] = op.line;
+    // La séance a été changée ailleurs entre-temps : on garde les deux
+    else if (lignes.map(T).indexOf(T(op.line)) < 0) lignes.push(op.line);
+    else return 'done';
+    texte(cel3, lignes.filter(function (l) { return T(l); }).join('\n'));
+    return 'applied';
+  }
+
+  if (op.type === 'rename') {
+    var r4 = chercheEleve(g, op.name);
+    if (r4 < 0 || chercheEleve(g, op.to) >= 0) return 'done';
+    texte(f.getRange(r4 + 1, 1), op.to);
+    return 'applied';
+  }
+
+  if (op.type === 'delStudent') {
+    var r5 = chercheEleve(g, op.name);
+    if (r5 < 0) return 'done';
+    f.deleteRow(r5 + 1);
+    return 'applied';
+  }
+
+  if (op.type === 'addSep') {
+    var r6 = chercheEleve(g, op.after);
+    if (r6 < 0 || r6 + 1 >= g.length || vide(g[r6 + 1])) return 'done';
+    f.insertRowAfter(r6 + 1);
+    return 'applied';
+  }
+
+  if (op.type === 'delSep') {
+    var r7 = chercheEleve(g, op.after), n7 = 0;
+    if (r7 < 0) return 'done';
+    while (r7 + 1 + n7 < g.length && vide(g[r7 + 1 + n7])) n7++;
+    if (!n7) return 'done';
+    f.deleteRows(r7 + 2, n7);
     return 'applied';
   }
 

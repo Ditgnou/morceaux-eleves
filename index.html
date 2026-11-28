@@ -48,6 +48,17 @@
     <div class="row2"><button id="ysave" class="btn main" type="submit">Enregistrer</button><span id="ymsg" class="msg"></span></div>
     <p class="sub" style="margin:0">La colonne est ajoutée à gauche.</p>
   </form>
+  <form id="xform" class="frm pad" hidden>
+    <label for="xd">Date<input id="xd" type="date"></label>
+    <label for="xt">Morceau<input id="xt" type="text" autocomplete="off" enterkeyhint="done"></label>
+    <div class="row2"><button class="btn main" type="submit">Enregistrer</button><button id="xcancel" class="btn" type="button">Annuler</button><button id="xdel" class="btn danger" type="button">Effacer</button><span id="xmsg" class="msg"></span></div>
+  </form>
+  <form id="eform" class="frm pad" hidden>
+    <label for="en">Nom de l’élève<input id="en" type="text" autocomplete="off"></label>
+    <div class="row2"><button class="btn main" type="submit">Renommer</button><span id="emsg" class="msg"></span></div>
+    <div class="row2"><button id="esep" class="btn" type="button"></button></div>
+    <div class="row2"><button id="edel" class="btn danger" type="button">Supprimer l’élève</button></div>
+  </form>
   <form id="rform" class="frm pad" hidden>
     <label for="ru">Adresse du script (finit par /exec)<input id="ru" type="url" autocomplete="off" spellcheck="false"></label>
     <label for="rk">Clé<input id="rk" type="text" autocomplete="off" spellcheck="false"></label>
