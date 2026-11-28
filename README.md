@@ -2,7 +2,7 @@
 
 Appli web installable (PWA) pour consulter et saisir les séances des élèves, hors connexion, synchronisée avec le Google Sheet "Séances par élève" (onglet Élèves).
 
-- Aucune donnée d'élève n'est dans ce dépôt. Les données arrivent du Sheet après connexion Google et restent dans la tablette.
-- Les ajouts faits hors connexion sont mis en file d'attente puis envoyés au retour du réseau. Une séance est toujours ajoutée à la suite du contenu de la case, jamais par écrasement.
-- Réglage : mettre l'identifiant client OAuth dans `config.js`.
+- Aucune donnée d'élève ni aucune clé n'est dans ce dépôt. L'adresse du script et la clé se saisissent dans Réglages, sur l'appareil.
+- La synchro passe par le script `apps-script/Code.gs`, installé dans le Sheet (Extensions > Apps Script) et déployé en application Web.
+- Les ajouts faits hors connexion attendent dans l'appareil puis partent au retour du réseau. Une séance est toujours ajoutée à la suite du contenu de la case, jamais par écrasement. Chaque modification porte un identifiant, le script ne l'applique jamais deux fois.
 - Après une modification du code, changer `VERSION` dans `sw.js`.

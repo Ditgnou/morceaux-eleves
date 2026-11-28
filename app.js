@@ -1,14 +1,10 @@
 (function(){
 'use strict';
-var CFG=window.APP_CONFIG||{};
-var SHEET=CFG.SPREADSHEET_ID, TABID=CFG.SHEET_ID;
-var API='https://sheets.googleapis.com/v4/spreadsheets/';
-var SCOPE='https://www.googleapis.com/auth/spreadsheets';
-var KEY='morceaux.state.v1', TKEY='morceaux.token.v1';
+var KEY='morceaux.state.v1';
 
 /* ---------- État local ---------- */
 // snap = dernière copie du Sheet (tableau brut de lignes), ops = modifications pas encore envoyées
-var st={snap:null,ops:[],lastSync:0,consented:false};
+var st={snap:null,ops:[],lastSync:0,url:'',cle:''};
 function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&typeof s==='object')st=Object.assign(st,s)}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
 load();
@@ -20,24 +16,18 @@ function blank(row){return !row||!T(row[0])}
 function clone(g){return g.map(function(r){return (r||[]).slice()})}
 function findStudent(g,name){var n=T(name).toLowerCase();for(var i=1;i<g.length;i++)if(T(g[i]&&g[i][0]).toLowerCase()===n)return i;return -1}
 function yearCol(g,y){var h=g[0]||[];for(var c=1;c<h.length;c++)if(T(h[c])===y)return c;return -1}
-function cellReq(r,c,v){return {updateCells:{start:{sheetId:TABID,rowIndex:r,columnIndex:c},rows:[{values:[{userEnteredValue:{stringValue:v}}]}],fields:'userEnteredValue'}}}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 
-/* Applique une modification à la grille g.
-   reqs (facultatif) reçoit les requêtes batchUpdate correspondantes, dans l'ordre.
-   dims = {rows,cols} taille réelle de l'onglet, mise à jour au fil des insertions.
-   Retour : 'applied' | 'done' (déjà présent dans le Sheet) | 'missing' (élève ou année introuvable) */
-function applyOp(g,op,reqs,dims){
+/* Applique une modification à la grille g (affichage local).
+   Le script du Sheet applique la même logique côté serveur. */
+function applyOp(g,op){
   if(!g.length)g.push(['Élève']);
   if(op.type==='session'){
     var r=findStudent(g,op.name), c=yearCol(g,op.y);
     if(r<0||c<0)return 'missing';
     var old=g[r][c]==null?'':String(g[r][c]);
-    if(op.sent&&old.split('\n').map(T).indexOf(T(op.line))>=0)return 'done';
-    var nv=T(old)?old.replace(/\s+$/,'')+'\n'+op.line:op.line;
     while(g[r].length<=c)g[r].push('');
-    g[r][c]=nv;
-    if(reqs)reqs.push(cellReq(r,c,nv));
+    g[r][c]=T(old)?old.replace(/\s+$/,'')+'\n'+op.line:op.line;
     return 'applied';
   }
   if(op.type==='student'){
@@ -47,23 +37,12 @@ function applyOp(g,op,reqs,dims){
     else if(op.pos==='after'){var a=findStudent(g,op.ref);idx=a>=0?a+1:g.length}
     else idx=g.length;
     g.splice(idx,0,[op.name]);
-    if(reqs){
-      if(dims&&idx>=dims.rows)reqs.push({appendDimension:{sheetId:TABID,dimension:'ROWS',length:1}});
-      else reqs.push({insertDimension:{range:{sheetId:TABID,dimension:'ROWS',startIndex:idx,endIndex:idx+1},inheritFromBefore:idx>1}});
-      if(dims)dims.rows++;
-      reqs.push(cellReq(idx,0,op.name));
-    }
     return 'applied';
   }
   if(op.type==='year'){
     if(yearCol(g,op.y)>=0)return 'done';
     g.forEach(function(row){if(!row.length)row.push('');row.splice(1,0,'')});
     g[0][1]=op.y;
-    if(reqs){
-      reqs.push({insertDimension:{range:{sheetId:TABID,dimension:'COLUMNS',startIndex:1,endIndex:2},inheritFromBefore:false}});
-      if(dims)dims.cols++;
-      reqs.push(cellReq(0,1,op.y));
-    }
     return 'applied';
   }
   if(op.type==='move'){
@@ -75,10 +54,7 @@ function applyOp(g,op,reqs,dims){
       d=a2+1;
       if(op.afterSep)while(d<g2.length&&blank(g2[d]))d++;
     }
-    var dest=d<=s?d:d+1;
-    if(dest===s||dest===s+1)return 'done';
     g2.splice(d,0,row); g.length=0; Array.prototype.push.apply(g,g2);
-    if(reqs)reqs.push({moveDimension:{source:{sheetId:TABID,dimension:'ROWS',startIndex:s,endIndex:s+1},destinationIndex:dest}});
     return 'applied';
   }
   return 'done';
@@ -124,7 +100,7 @@ function model(g){
 /* ---------- Affichage ---------- */
 var $=function(id){return document.getElementById(id)};
 var thead=document.querySelector('#t thead'), tbody=document.querySelector('#t tbody');
-var panel=$('panel'), list=$('list'), form=$('form'), sform=$('sform'), yform=$('yform');
+var panel=$('panel'), list=$('list'), form=$('form'), sform=$('sform'), yform=$('yform'), rform=$('rform');
 var data=null, cur=null;
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 function fmt(iso){var p=iso.split('-');return p[2]+'/'+p[1]}
@@ -185,7 +161,7 @@ function fillList(s,y){
   list.scrollTop=list.scrollHeight;
 }
 function showPanel(){panel.hidden=false;document.body.classList.add('open')}
-function hideForms(){form.hidden=true;sform.hidden=true;yform.hidden=true}
+function hideForms(){form.hidden=true;sform.hidden=true;yform.hidden=true;rform.hidden=true}
 function openCell(s,y,b){
   if(cur&&cur.btn)cur.btn.classList.remove('sel');
   cur={name:s.name,y:y,btn:b}; b.classList.add('sel');
@@ -320,137 +296,71 @@ function onUp(){
 
 /* ---------- File d'attente ---------- */
 function addOp(op){
-  op.id=uid(); op.sent=false; st.ops.push(op); save(); render(); status(); sync(true);
+  op.id=uid(); st.ops.push(op); save(); render(); status(); sync();
 }
 
-/* ---------- Connexion Google ---------- */
-var tok=null, tokenClient=null, tokenWait=null, gisLoading=null;
-try{var t0=JSON.parse(localStorage.getItem(TKEY));if(t0&&t0.exp>Date.now()+60000)tok=t0}catch(e){}
-function loadGis(){
-  if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();
-  if(gisLoading)return gisLoading;
-  gisLoading=new Promise(function(res,rej){
-    var sc=document.createElement('script'); sc.src='https://accounts.google.com/gsi/client'; sc.async=true;
-    sc.onload=function(){res()}; sc.onerror=function(){gisLoading=null;sc.remove();rej(new Error('gis'))};
-    document.head.appendChild(sc);
+/* ---------- Réglages : adresse du script et clé ---------- */
+$('reg').addEventListener('click',function(){
+  openHeaderMode('Réglages'); $('ru').value=st.url||''; $('rk').value=st.cle||''; setMsg($('rmsg'),''); rform.hidden=false;
+});
+rform.addEventListener('submit',function(e){
+  e.preventDefault();
+  var u=$('ru').value.trim(), k=$('rk').value.trim();
+  if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)){setMsg($('rmsg'),'L’adresse doit commencer par https://script.google.com et finir par /exec.',true);return}
+  if(!k){setMsg($('rmsg'),'Collez la clé.',true);return}
+  st.url=u; st.cle=k; save(); setMsg($('rmsg'),'Test en cours…');
+  sync().then(function(){
+    if(lastErr)setMsg($('rmsg'),$('live').textContent,true);
+    else{setMsg($('rmsg'),'C’est relié.');setTimeout(closePanel,900)}
   });
-  return gisLoading;
-}
-function initClient(){
-  if(tokenClient)return;
-  tokenClient=google.accounts.oauth2.initTokenClient({
-    client_id:CFG.CLIENT_ID, scope:SCOPE,
-    callback:function(r){
-      var w=tokenWait; tokenWait=null;
-      if(r&&r.access_token){
-        tok={v:r.access_token,exp:Date.now()+(+r.expires_in||3600)*1000};
-        try{localStorage.setItem(TKEY,JSON.stringify(tok))}catch(e){}
-        st.consented=true; save();
-        if(w)w.res(tok.v);
-      }else if(w)w.rej(new Error('auth'));
-    },
-    error_callback:function(){var w=tokenWait;tokenWait=null;if(w)w.rej(new Error('auth'))}
-  });
-}
-function getToken(interactive){
-  if(tok&&tok.exp>Date.now()+60000)return Promise.resolve(tok.v);
-  if(!interactive)return Promise.reject(new Error('notoken'));
-  if(!CFG.CLIENT_ID)return Promise.reject(new Error('noclient'));
-  return loadGis().then(function(){
-    initClient();
-    return new Promise(function(res,rej){
-      tokenWait={res:res,rej:rej};
-      tokenClient.requestAccessToken({prompt:st.consented?'':'consent'});
-    });
-  });
-}
-function dropToken(){tok=null;try{localStorage.removeItem(TKEY)}catch(e){}}
+});
 
-/* ---------- Appels à l'API Sheets ---------- */
-function api(token,path,body){
-  return fetch(API+SHEET+path,{method:body?'POST':'GET',
-    headers:Object.assign({Authorization:'Bearer '+token},body?{'Content-Type':'application/json'}:{}),
-    body:body?JSON.stringify(body):undefined}).then(function(r){
-      if(r.status===401){dropToken();throw {code:'auth'}}
-      if(!r.ok)return r.text().then(function(t){throw {code:'http',status:r.status,text:t}});
-      return r.json();
-    },function(){throw {code:'net'}});
-}
-function readSheet(token){
-  return api(token,'?fields=sheets.properties(sheetId,title,gridProperties)').then(function(m){
-    var p=(m.sheets||[]).map(function(s){return s.properties}).filter(function(p){return p.sheetId===TABID})[0];
-    if(!p)throw {code:'nosheet'};
-    var range="'"+p.title.replace(/'/g,"''")+"'!A1:ZZ";
-    return api(token,'/values/'+encodeURIComponent(range)+'?majorDimension=ROWS').then(function(v){
-      return {rows:(v.values||[]).map(function(r){return r.map(function(c){return c==null?'':String(c)})}),
-        dims:{rows:p.gridProperties.rowCount,cols:p.gridProperties.columnCount}};
-    });
-  });
-}
-
-/* ---------- Synchronisation ---------- */
+/* ---------- Synchronisation avec le script du Sheet ---------- */
 var syncing=false, again=false, lastErr=null;
-function sync(interactive){
+function call(body){
+  return fetch(st.url,{method:'POST',body:JSON.stringify(body),redirect:'follow'})
+    .then(function(r){if(!r.ok)throw {code:'http'};return r.json()},function(){throw {code:'net'}});
+}
+function sync(){
   if(syncing){again=true;return Promise.resolve()}
+  if(!st.url||!st.cle){lastErr='noconf';status();return Promise.resolve()}
   if(!navigator.onLine){status();return Promise.resolve()}
-  if(!CFG.CLIENT_ID){lastErr='noclient';status();return Promise.resolve()}
-  syncing=true; again=false; lastErr=null; status();
-  var token, batchIds=[];
-  return getToken(interactive).then(function(t){token=t;return readSheet(token)}).then(function(sh){
-    if(!st.ops.length)return sh;
-    var g=clone(sh.rows), reqs=[];
-    st.ops.forEach(function(op){batchIds.push(op.id);applyOp(g,op,reqs,sh.dims)});
-    st.ops.forEach(function(op){op.sent=true}); save();
-    if(!reqs.length)return sh;
-    return api(token,':batchUpdate',{requests:reqs}).then(function(){return readSheet(token)});
-  }).then(function(sh){
-    // vérification : on retire ce qui est bien arrivé dans le Sheet, on garde le reste pour un nouvel essai
-    var g=clone(sh.rows), keep=[], missing=false;
-    st.ops.forEach(function(op){
-      if(batchIds.indexOf(op.id)<0){keep.push(op);return}
-      if(op.type==='move')return;
-      var r=applyOp(g,op);
-      if(r==='done')return;
-      if(r==='missing')missing=true;
-      keep.push(op);
-    });
-    st.ops=keep; st.snap={rows:sh.rows}; st.lastSync=Date.now(); save();
-    lastErr=missing?'missing':null;
-    if(keep.some(function(o){return batchIds.indexOf(o.id)>=0&&o.type!=='move'})&&!missing)again=true;
+  syncing=true; again=false; status();
+  var sent=st.ops.map(function(o){return Object.assign({},o)});
+  return call({cle:st.cle,ops:sent}).then(function(res){
+    if(!res||!res.ok)throw {code:res&&res.error==='cle'?'cle':'http'};
+    var done=res.done||[], missing=res.missing||[];
+    st.ops=st.ops.filter(function(o){return done.indexOf(o.id)<0});
+    st.snap={rows:res.rows||[]}; st.lastSync=Date.now(); save();
+    lastErr=missing.length?'missing':null;
   }).catch(function(e){
-    var c=e&&(e.code||e.message);
-    lastErr=c==='notoken'?'notoken':c==='auth'?'auth':c==='net'||c==='gis'?'net':c==='noclient'?'noclient':c==='nosheet'?'nosheet':'http';
-    if(c==='http')console.warn(e);
+    lastErr=(e&&e.code)||'http';
   }).then(function(){
     syncing=false; render(); status();
-    if(again&&!lastErr){again=false;return sync(false)}
+    if(again){again=false;return sync()}
   });
 }
 function hm(ts){return new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
 function status(){
   var e=$('live'), wait=st.ops.length>0, t='', cls='';
-  if(syncing)t='Synchronisation…';
+  if(lastErr==='noconf'||!st.url){t='Touchez Réglages pour relier l’appli au Sheet.';cls='warn'}
+  else if(syncing)t='Synchronisation…';
   else if(!navigator.onLine){t=wait?'Hors connexion. Modifications en attente d’envoi.':'Hors connexion.';cls=wait?'warn':''}
-  else if(lastErr==='noclient'){t='Identifiant OAuth manquant dans config.js.';cls='err'}
-  else if(lastErr==='notoken'||lastErr==='auth'){t=(st.snap?'':'Aucune donnée pour le moment. ')+'Touchez Synchroniser pour vous connecter à Google.'+(wait?' Modifications en attente.':'');cls='warn'}
-  else if(lastErr==='net'){t='Réseau indisponible.'+(wait?' Modifications en attente.':'');cls='warn'}
-  else if(lastErr==='nosheet'){t='Onglet Élèves introuvable dans le Sheet.';cls='err'}
+  else if(lastErr==='cle'){t='Clé refusée par le script du Sheet. Vérifiez les réglages.';cls='err'}
+  else if(lastErr==='net'||lastErr==='http'){t='Le Sheet ne répond pas. Nouvel essai automatique.'+(wait?' Modifications en attente.':'');cls='warn'}
   else if(lastErr==='missing'){t='Une séance n’a pas pu être envoyée : élève ou année absent du Sheet.';cls='err'}
-  else if(lastErr==='http'){t='Le Sheet a refusé la mise à jour. Nouvel essai à la prochaine synchronisation.';cls='err'}
   else if(wait)t='Modifications en attente d’envoi.';
   else if(st.lastSync)t='À jour avec le Sheet à '+hm(st.lastSync)+'.';
-  else t='Touchez Synchroniser pour charger le Sheet.';
   e.textContent=t; e.className='sub'+(cls?' '+cls:'');
-  $('sync').disabled=syncing;
 }
-$('sync').addEventListener('click',function(){sync(true)});
-window.addEventListener('online',function(){sync(false)});
+window.addEventListener('online',function(){sync()});
 window.addEventListener('offline',status);
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')sync(false)});
-setInterval(function(){if(document.visibilityState==='visible')sync(false)},5*60*1000);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')sync()});
+setInterval(function(){if(document.visibilityState==='visible'&&navigator.onLine)sync()},2*60*1000);
+setInterval(function(){if(lastErr&&st.ops.length)sync()},30*1000);
 
 /* ---------- Démarrage ---------- */
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(function(){});
-render(); status(); sync(false);
-window.__app={applyOp:applyOp,view:view,state:function(){return st},sync:sync};
+render(); status(); sync();
+window.__app={state:function(){return st},sync:sync};
 })();

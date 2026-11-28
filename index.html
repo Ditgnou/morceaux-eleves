@@ -22,12 +22,11 @@
     <button id="addX" class="btn main hbtn" type="button">Ajouter une séance</button>
     <button id="addS" class="btn hbtn" type="button">Ajouter un élève</button>
     <button id="addY" class="btn hbtn" type="button">Ajouter une année</button>
-    <button id="sync" class="btn hbtn" type="button">Synchroniser</button>
   </div>
 </header>
 
 <div class="grid-wrap" id="gw"><table id="t"><thead></thead><tbody></tbody></table></div>
-<p class="sub" id="live"></p>
+<div class="foot"><p class="sub" id="live"></p><button id="reg" class="lnk hbtn" type="button">Réglages</button></div>
 
 <aside id="panel" hidden aria-live="polite">
   <div class="ph pad"><div><h2 id="pt"></h2><p id="ps"></p></div>
@@ -49,10 +48,14 @@
     <div class="row2"><button id="ysave" class="btn main" type="submit">Enregistrer</button><span id="ymsg" class="msg"></span></div>
     <p class="sub" style="margin:0">La colonne est ajoutée à gauche.</p>
   </form>
+  <form id="rform" class="frm pad" hidden>
+    <label for="ru">Adresse du script (finit par /exec)<input id="ru" type="url" autocomplete="off" spellcheck="false"></label>
+    <label for="rk">Clé<input id="rk" type="text" autocomplete="off" spellcheck="false"></label>
+    <div class="row2"><button id="rsave" class="btn main" type="submit">Enregistrer</button><span id="rmsg" class="msg"></span></div>
+  </form>
   <ul id="list" class="pad"></ul>
 </aside>
 
-<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
