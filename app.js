@@ -334,6 +334,11 @@ function onUp(){
 
 /* ---------- Corriger ou effacer une séance ---------- */
 var editing=null;
+function openMoved(name,y){
+  var nb=null;
+  Array.prototype.forEach.call(tbody.querySelectorAll('.c'),function(b){if(b._s.name===name&&b._y===y)nb=b});
+  if(nb)openCell(nb._s,y,nb); else closePanel();
+}
 function backToList(){
   if(cur&&cur.btn){hideForms();list.hidden=false;$('add').hidden=false;$('ps').textContent='Année '+cur.y;fillList(cur.btn._s,cur.y)}else closePanel();
 }
@@ -341,6 +346,9 @@ function openEdit(name,y,it){
   editing={name:name,y:y,old:it.raw,d:it.d};
   hideForms(); list.hidden=true; $('add').hidden=true;
   $('ps').textContent='Modifier la séance';
+  var xs=$('xs'); xs.textContent='';
+  students().forEach(function(s){var o=el('option',null,s.name);o.value=s.name;xs.appendChild(o)});
+  xs.value=name;
   $('xd').value=it.d||''; $('xt').value=it.t; setMsg($('xmsg'),''); xform.hidden=false;
 }
 $('xcancel').addEventListener('click',backToList);
@@ -348,13 +356,16 @@ xform.addEventListener('submit',function(e){
   e.preventDefault(); if(!editing)return;
   var txt=$('xt').value.replace(/\s*\n\s*/g,' ').trim(), dv=$('xd').value;
   if(!txt){setMsg($('xmsg'),'Écrivez le morceau.',true);return}
-  var line=(dv?dv.slice(8,10)+'/'+dv.slice(5,7)+' ':'')+txt, y=dv?schoolYear(dv):editing.y;
-  if(T(line)===T(editing.old)){backToList();return}
-  if(y!==editing.y){
+  var line=(dv?dv.slice(8,10)+'/'+dv.slice(5,7)+' ':'')+txt, y=dv?schoolYear(dv):editing.y, to=$('xs').value||editing.name;
+  if(T(line)===T(editing.old)&&to===editing.name){backToList();return}
+  if(y!==editing.y||to!==editing.name){
+    // autre année ou autre élève : la séance change de case
     if(data.years.indexOf(y)<0){setMsg($('xmsg'),'Ajoutez d’abord l’année '+y+'.',true);return}
     addOp({type:'del',name:editing.name,y:editing.y,old:editing.old});
-    addOp({type:'session',name:editing.name,y:y,line:line});
-  }else addOp({type:'edit',name:editing.name,y:y,old:editing.old,line:line});
+    addOp({type:'session',name:to,y:y,line:line});
+    editing=null; openMoved(to,y); return;
+  }
+  addOp({type:'edit',name:editing.name,y:y,old:editing.old,line:line});
   editing=null; backToList();
 });
 $('xdel').addEventListener('click',function(){

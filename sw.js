@@ -1,5 +1,5 @@
 // Change VERSION à chaque mise à jour de l'appli
-var VERSION='v3';
+var VERSION='v4';
 var SHELL='shell-'+VERSION, FONTS='fonts';
 var FILES=['./','index.html','style.css','app.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-512.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(SHELL).then(function(c){return c.addAll(FILES.map(function(f){return new Request(f,{cache:'reload'})}))}).then(function(){return self.skipWaiting()}))});
