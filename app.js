@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-var KEY='morceaux.state.v1', APP_VERSION='6';
+var KEY='morceaux.state.v1', APP_VERSION='7';
 
 /* ---------- État local ---------- */
 // snap = dernière copie du Sheet (tableau brut de lignes), ops = modifications pas encore envoyées
@@ -407,7 +407,7 @@ xform.addEventListener('submit',function(e){
   var txt=clean($('xt').value), dv=$('xd').value;
   if(!txt){setMsg($('xmsg'),'Écrivez le morceau.',true);return}
   var line=buildLine(dv,txt,readNotes('x')), y=dv?schoolYear(dv):editing.y, to=$('xs').value||editing.name;
-  if(T(line)===T(editing.old)&&to===editing.name){backToList();return}
+  if(T(line)===T(editing.old)&&to===editing.name&&y===editing.y){backToList();return}
   if(y!==editing.y||to!==editing.name){
     // autre année ou autre élève : la séance change de case
     if(data.years.indexOf(y)<0){setMsg($('xmsg'),'Ajoutez d’abord l’année '+y+'.',true);return}
