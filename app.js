@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-var KEY='morceaux.state.v1', APP_VERSION='8';
+var KEY='morceaux.state.v1', APP_VERSION='9';
 
 /* ---------- État local ---------- */
 // snap = dernière copie du Sheet (tableau brut de lignes), ops = modifications pas encore envoyées
